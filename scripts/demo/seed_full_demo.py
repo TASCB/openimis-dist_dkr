@@ -849,7 +849,8 @@ def seed_payment_chain(user, programmes, counts):
 
     gb_type = ContentType.objects.get_for_model(GroupBeneficiary)
     pp_type = ContentType.objects.get_for_model(PaymentPlan)
-    bc_status = {'RECONCILED': 'RECONCILED', 'APPROVE_FOR_PAYMENT': 'APPROVE_FOR_PAYMENT',
+    # Benefits stay ACCEPTED until reconciliation.
+    bc_status = {'RECONCILED': 'RECONCILED', 'APPROVE_FOR_PAYMENT': 'ACCEPTED',
                  'PENDING_APPROVAL': 'ACCEPTED', 'REJECTED': 'REJECTED'}
     bill_status = {'RECONCILED': 2, 'APPROVE_FOR_PAYMENT': 1, 'PENDING_APPROVAL': 1, 'REJECTED': 3}
 
