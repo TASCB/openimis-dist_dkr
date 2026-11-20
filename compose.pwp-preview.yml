@@ -1,0 +1,20 @@
+# Add after compose.yml and compose.dev.yml to run the local PWP review build.
+services:
+  backend:
+    image: tasaf/openimis-be:pwp-preview
+    build:
+      context: ..
+      dockerfile: openimis-dist_dkr/Dockerfile.pwp-backend
+  worker:
+    image: tasaf/openimis-be:pwp-preview
+    build:
+      context: ..
+      dockerfile: openimis-dist_dkr/Dockerfile.pwp-backend
+  frontend:
+    ports: !override
+      - "8080:80"
+      - "8443:443"
+    image: tasaf/openimis-fe:pwp-preview
+    build:
+      context: ..
+      dockerfile: openimis-dist_dkr/Dockerfile.pwp-frontend

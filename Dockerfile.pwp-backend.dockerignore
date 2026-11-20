@@ -1,0 +1,9 @@
+**
+!openimis-be-public_works_programs_py/
+!openimis-be-public_works_programs_py/**
+!openimis-dist_dkr/
+!openimis-dist_dkr/patches/
+!openimis-dist_dkr/patches/public-works-social-protection.patch
+**/.git
+**/__pycache__
+**/*.pyc

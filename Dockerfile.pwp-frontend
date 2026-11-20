@@ -1,0 +1,20 @@
+# Local PWP preview: compile against cached dependencies, retaining the served image setup.
+FROM tasaf/openimis-fe:dependencies AS pwp-build
+USER root
+COPY openimis-fe-public_works_programs_js/ /app/local-modules/public-works/
+COPY openimis-fe-tasaf_common-compat_js/ /app/local-modules/tasaf-common/
+WORKDIR /app/local-modules/public-works
+RUN NODE_PATH=/app/node_modules /app/node_modules/.bin/rollup -c && \
+    mkdir -p /app/node_modules/@openimis/fe-public_works_programs && \
+    cp package.json /app/node_modules/@openimis/fe-public_works_programs/ && \
+    cp -a dist /app/node_modules/@openimis/fe-public_works_programs/
+WORKDIR /app/local-modules/tasaf-common
+RUN NODE_PATH=/app/node_modules /app/node_modules/.bin/rollup -c && \
+    cp -a dist/. /app/node_modules/@openimis/fe-tasaf_common/dist/
+WORKDIR /app
+RUN node -e 'const fs=require("fs"); const p="src/modules.js"; let s=fs.readFileSync(p,"utf8"); if (!s.includes("@openimis/fe-public_works_programs")) {s=s.replace("export const packages = [", "export const packages = [\n  \"@openimis/fe-public_works_programs\","); s=s.replace("  return loadedModules;", "  loadedModules.push(require(\"@openimis/fe-public_works_programs\").PublicWorksProgramsModule(cfg.public_works_programs || {}));\n  return loadedModules;");} fs.writeFileSync(p,s);'
+ENV NODE_OPTIONS=--max-old-space-size=4096
+ENV GENERATE_SOURCEMAP=false
+RUN npm run build
+FROM tasaf/openimis-fe:dev
+COPY --from=pwp-build /app/build/ /usr/share/nginx/html/

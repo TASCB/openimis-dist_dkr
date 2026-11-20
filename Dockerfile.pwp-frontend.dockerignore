@@ -1,0 +1,8 @@
+**
+!openimis-fe-public_works_programs_js/
+!openimis-fe-public_works_programs_js/**
+!openimis-fe-tasaf_common-compat_js/
+!openimis-fe-tasaf_common-compat_js/**
+**/.git
+**/node_modules
+**/dist

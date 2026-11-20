@@ -1,0 +1,7 @@
+# Local PWP preview using the already installed TASAFMIS dependencies.
+FROM tasaf/openimis-be:dev
+COPY openimis-be-public_works_programs_py/ /opt/openimis-be-public_works_programs_py/
+COPY openimis-dist_dkr/patches/public-works-social-protection.patch /tmp/public-works-social-protection.patch
+RUN cd /usr/local/lib/python3.11/site-packages && git apply --no-index /tmp/public-works-social-protection.patch
+RUN pip install --no-deps --no-build-isolation -e /opt/openimis-be-public_works_programs_py
+RUN python -c 'import json; from pathlib import Path; p=Path("/openimis-be/openimis.json"); c=json.loads(p.read_text()); c["modules"]=[m for m in c["modules"] if m["name"] != "public_works_programs"] + [{"name":"public_works_programs", "pip":"-e /opt/openimis-be-public_works_programs_py"}]; p.write_text(json.dumps(c, indent=4)+"\n")'

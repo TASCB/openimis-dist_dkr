@@ -1,0 +1,96 @@
+diff --git a/social_protection/models.py b/social_protection/models.py
+index 7d0a98b..b62466f 100644
+--- a/social_protection/models.py
++++ b/social_protection/models.py
+@@ -25,7 +25,7 @@ class BenefitPlan(core_models.HistoryBusinessModel):
+ 
+     code = models.CharField(max_length=8, null=False)
+     name = models.CharField(max_length=255, null=False)
+-    max_beneficiaries = models.SmallIntegerField(null=True, blank=True)
++    max_beneficiaries = models.IntegerField(null=True, blank=True)
+     ceiling_per_beneficiary = models.DecimalField(
+         max_digits=18, decimal_places=2, blank=True, null=True,
+     )
+@@ -36,6 +36,10 @@ class BenefitPlan(core_models.HistoryBusinessModel):
+     )
+     description = models.CharField(max_length=1024, null=True, blank=True)
+ 
++    @property
++    def uses_public_works_registration(self):
++        return isinstance(self.json_ext, dict) and self.json_ext.get("public_works_registration") is True
++
+     def __str__(self):
+         return f'Benefit Plan {self.code}'
+ 
+diff --git a/social_protection/services.py b/social_protection/services.py
+index 4fa5ce7..80930a7 100644
+--- a/social_protection/services.py
++++ b/social_protection/services.py
+@@ -182,6 +182,8 @@ class GroupBeneficiaryService(BaseService, CheckerLogicServiceMixin):
+             status = obj_data.get("status", None)
+             benefit_plan_id = obj_data.get("benefit_plan_id", None)
+ 
++            if BenefitPlan.objects.get(pk=benefit_plan_id).uses_public_works_registration:
++                raise ValueError("Register households from the Public Works programme’s Household registration tab.")
+             if self.would_exceed_max_active_beneficiaries(benefit_plan_id, status):
+                 raise ValueError(f"Error creating beneficiary with active status. Benefit plan is already at max active beneficiaries")
+             return super().create(obj_data)
+@@ -195,6 +197,9 @@ class GroupBeneficiaryService(BaseService, CheckerLogicServiceMixin):
+             benefit_plan_id = obj_data.get("benefit_plan_id", None)
+             id = obj_data.get('id', None)
+ 
++            if benefit_plan_id and BenefitPlan.objects.get(pk=benefit_plan_id).uses_public_works_registration:
++                if not GroupBeneficiary.objects.filter(pk=id, benefit_plan_id=benefit_plan_id).exists():
++                    raise ValueError("Register households from the Public Works programme’s Household registration tab.")
+             if self.would_exceed_max_active_beneficiaries(benefit_plan_id, status, id):
+                 raise ValueError(f"Error changing beneficiary to active status. Benefit plan is already at max active beneficiaries")
+             return super().update(obj_data)
+@@ -243,6 +248,8 @@ class BeneficiaryImportService:
+                              benefit_plan: BenefitPlan,
+                              workflow: WorkflowHandler,
+                              group_aggregation_column: str):
++        if benefit_plan.uses_public_works_registration:
++            raise ValueError("Register households from the Public Works programme’s Household registration tab.")
+         upload = self._save_sources(import_file)
+         self._create_benefit_plan_data_upload_records(benefit_plan, workflow, upload, group_aggregation_column)
+         self._trigger_workflow(workflow, upload, benefit_plan)
+diff --git a/social_protection/signals/on_validation_import_valid_items.py b/social_protection/signals/on_validation_import_valid_items.py
+index ba36513..b7a248d 100644
+--- a/social_protection/signals/on_validation_import_valid_items.py
++++ b/social_protection/signals/on_validation_import_valid_items.py
+@@ -366,6 +366,9 @@ def on_task_complete_action(business_event, **kwargs):
+                 logger.error(f"Validation error occurred: {e}")
+             return
+         elif business_event == SocialProtectionConfig.validation_group_enrollment:
++            plan = BenefitPlan.objects.get(pk=data['task']['json_ext']['benefit_plan_id'])
++            if plan.uses_public_works_registration:
++                raise ValidationError("Register households from the Public Works programme’s Household registration tab.")
+             head_groups_to_enroll = Individual.objects.filter(
+                 individualdatasource__upload_id=data['task']['json_ext']['data_upload_id']
+             )
+diff --git a/social_protection/migrations/0023_expand_programme_beneficiary_limit.py b/social_protection/migrations/0023_expand_programme_beneficiary_limit.py
+new file mode 100644
+index 0000000..9db3438
+--- /dev/null
++++ b/social_protection/migrations/0023_expand_programme_beneficiary_limit.py
+@@ -0,0 +1,20 @@
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ("social_protection", "0022_historicalproject_allows_multiple_enrollments_and_more"),
++    ]
++
++    operations = [
++        migrations.AlterField(
++            model_name="benefitplan",
++            name="max_beneficiaries",
++            field=models.IntegerField(blank=True, null=True),
++        ),
++        migrations.AlterField(
++            model_name="historicalbenefitplan",
++            name="max_beneficiaries",
++            field=models.IntegerField(blank=True, null=True),
++        ),
++    ]
