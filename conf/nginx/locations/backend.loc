@@ -1,4 +1,7 @@
 
+    location ^~ /${REACT_APP_API_URL}/report/reportbro/ {
+            return 403;
+    }
     location /${REACT_APP_API_URL}/ {
 
             proxy_pass http://${backend};
