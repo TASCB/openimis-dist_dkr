@@ -1,6 +1,17 @@
 
+    location = /check_opensearch/ {
+        internal;
+        proxy_pass http://${backend}/${REACT_APP_API_URL}/opensearch_reports/auth_check;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Original-URI $request_uri;
+    }
+
     location /opensearch/ {
-        auth_request /check_user/;
+        auth_request /check_opensearch/;
+        error_page 401 = @openimis_login;
         proxy_pass http://${opensearch};
         proxy_set_header   Host $host;
         proxy_set_header   X-Real-IP $remote_addr;
@@ -11,3 +22,6 @@
     
     }
 
+    location @openimis_login {
+        return 302 /${PUBLIC_URL}/login;
+    }
