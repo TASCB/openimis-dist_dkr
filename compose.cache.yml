@@ -1,9 +1,9 @@
 services:
   redis:
-    image: redis:latest
+    image: redis:8.12.1
     restart: always
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     command: redis-server /usr/local/etc/redis/redis.conf --requirepass ${REDIS_PASSWORD}
     volumes:
       - redis-database:/data

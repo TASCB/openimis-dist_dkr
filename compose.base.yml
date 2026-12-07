@@ -121,8 +121,8 @@ services:
     networks:
       openimis-net:
     ports:
-      - "5673:5672" # AMQP for Celery
-      - "15673:15672" # Web management UI
+      - "127.0.0.1:5673:5672" # AMQP for Celery
+      - "127.0.0.1:15673:15672" # Web management UI
 
 networks:
   openimis-net:
