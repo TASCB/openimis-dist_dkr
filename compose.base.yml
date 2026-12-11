@@ -44,6 +44,13 @@ x-api: &default-api # image: ghcr.io/openimis/openimis-be:${BE_TAG:-develop}
     - LOGIN_IP_FAILURE_LIMIT=${LOGIN_IP_FAILURE_LIMIT:-}
     - LOGIN_IP_WINDOW_MINUTES=${LOGIN_IP_WINDOW_MINUTES:-}
     - LOGIN_TRUSTED_NETWORKS=${LOGIN_TRUSTED_NETWORKS:-}
+    # Web server; read only by the backend's start commands
+    - WSGI_WORKERS=${WSGI_WORKERS:-4}
+    - WSGI_THREADS=${WSGI_THREADS:-4}
+    - WSGI_TIMEOUT=${WSGI_TIMEOUT:-120}
+    - WSGI_MAX_REQUESTS=${WSGI_MAX_REQUESTS:-500}
+    - WSGI_ACCESS_LOG=${WSGI_ACCESS_LOG:-}
+    - WEB_DB_STATEMENT_TIMEOUT=${WEB_DB_STATEMENT_TIMEOUT:-}
     # GovESB; off unless ESB_ENABLED=true, key files in ./secrets/esb
     - ESB_ENABLED=${ESB_ENABLED:-false}
     - MUSE_ENVIRONMENT=${MUSE_ENVIRONMENT:-}
@@ -99,7 +106,7 @@ services:
 
   backend:
     <<: *default-api
-    command: start
+    command: ${BACKEND_COMMAND:-start}
     restart: always
     depends_on:
       migrations:
