@@ -43,6 +43,7 @@ from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 TAG = 'full_demo'
@@ -928,6 +929,27 @@ def seed_payment_chain(user, programmes, counts):
     paylist_service = PaylistService(user)
     demo_paylists = []
 
+    def start_signoff(paylist, payroll, pay_cycle):
+        """Sign-off is on a Disbursement; older servers still sign each paylist."""
+        if hasattr(paylist_service, '_start_paylist_approval'):
+            paylist_service._start_paylist_approval(paylist)
+            bump('ApprovalRequest')
+            return
+        from tasaf_payment.disbursement import DisbursementService, new_code
+        from tasaf_payment.models import Disbursement
+        disbursement = create(Disbursement, user, code=new_code(), payroll=payroll, payment_cycle=pay_cycle,
+                              json_ext=tagged())
+        bump('Disbursement')
+        paylist.disbursement = disbursement
+        paylist.save(user=user)
+        try:
+            with transaction.atomic():
+                DisbursementService(user).request_signatures(disbursement)
+            bump('ApprovalRequest')
+        except ValueError as exc:
+            print(f'  WARNING: disbursement {disbursement.code} has no sign-off request ({exc}); '
+                  f'seed the TASAF roles and migrate again, then resubmit it')
+
     def build_paylist(payroll, pay_cycle, batch_type, status, rows, item_weights):
         end = pay_cycle.end_date
         sent = status in sent_statuses
@@ -979,8 +1001,7 @@ def seed_payment_chain(user, programmes, counts):
                     response_body='{"demo": true}')
                 bump('MuseTransactionLog')
         if status == 'PENDING_APPROVAL':
-            paylist_service._start_paylist_approval(paylist)
-            bump('ApprovalRequest')
+            start_signoff(paylist, payroll, pay_cycle)
         bump('Paylist')
 
     settled = [('PROCESSED', 90), ('UNAPPLIED', 10)]
@@ -1154,6 +1175,14 @@ def undo():
             paylist_ids = [str(i) for i in Paylist.objects.filter(**tag).values_list('id', flat=True)]
             requests = ApprovalRequest.objects.filter(
                 content_type=ContentType.objects.get_for_model(Paylist), object_id__in=paylist_ids)
+            disbursement_model = apps.get_model('tasaf_payment', 'Disbursement') if any(
+                m.__name__ == 'Disbursement' for m in apps.get_app_config('tasaf_payment').get_models()) else None
+            if disbursement_model is not None:
+                disbursement_ids = [str(i) for i in disbursement_model.objects.filter(**tag).values_list('id', flat=True)]
+                requests = requests | ApprovalRequest.objects.filter(
+                    content_type=ContentType.objects.get_for_model(disbursement_model),
+                    object_id__in=disbursement_ids)
+                paylist_ids += disbursement_ids
             steps = ApprovalStep.objects.filter(approval_request__in=requests)
             sources = [f'approval:{s}' for s in steps.values_list('id', flat=True)]
             request_refs = [str(r) for r in requests.values_list('id', flat=True)]
@@ -1168,7 +1197,12 @@ def undo():
             steps.delete()
             print(f'  deleted {requests.delete()[0]:6d} approval requests')
             print(f'  deleted {MuseTransactionLog.objects.filter(paylist_uuid__in=paylist_ids).delete()[0]:6d} MuseTransactionLog')
-            uploads = IndividualDataSourceUpload.objects.filter(**tag)
+            # one push can make several uploads, only one tagged
+            demo_people = Individual.objects.filter(**tag).values('id')
+            found = IndividualDataSourceUpload.objects.filter(
+                Q(**tag) | Q(id__in=IndividualDataSource.objects.filter(individual__in=demo_people)
+                             .values('upload_id')))
+            uploads = IndividualDataSourceUpload.objects.filter(id__in=list(found.values_list('id', flat=True)))
             upload_ids = [str(u) for u in uploads.values_list('id', flat=True)]
             import_tasks = (Task.objects.filter(json_ext__upload_id__in=upload_ids)
                             | Task.objects.filter(json_ext__data_upload_id__in=upload_ids))
@@ -1176,10 +1210,16 @@ def undo():
             print(f'  deleted {import_tasks.delete()[0]:6d} import / PCT enrolment tasks')
             print(f'  deleted {IndividualDataSource.objects.filter(upload__in=uploads).delete()[0]:6d} staged import rows')
             IndividualDataUploadRecords.objects.filter(data_upload__in=uploads).delete()
+            group_sources = apps.get_model('individual', 'GroupDataSource').objects.filter(
+                Q(upload__in=uploads) | Q(group__in=Group.objects.filter(**tag).values('id')))
+            print(f'  deleted {group_sources.delete()[0]:6d} staged group rows')
+            untagged = uploads.exclude(**tag)
+            print(f'  deleted {untagged.delete()[0]:6d} untagged demo uploads')
             for model in [ActivityParticipant, CommunicationActivity, PmtEnrollment]:
                 n, _ = model.objects.filter(**tag).delete()
                 print(f'  deleted {n:6d} {model.__name__}')
-            for model in [Ticket, ReturnFeedback, PaylistItem, Paylist, MuseVerificationRecord, PaymentAccount,
+            for model in [Ticket, ReturnFeedback, PaylistItem, Paylist, *([disbursement_model] if disbursement_model else []),
+                          MuseVerificationRecord, PaymentAccount,
                           BenefitAttachment, PayrollBill, Bill, PayrollBenefitConsumption, BenefitConsumption,
                           Payroll, PaymentCycle, PaymentPlan, GroupBeneficiary, BenefitPlan, FspMapping,
                           GroupIndividual, Group, Individual, IndividualDataSourceUpload]:
