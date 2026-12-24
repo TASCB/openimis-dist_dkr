@@ -65,6 +65,8 @@ x-api: &default-api # image: ghcr.io/openimis/openimis-be:${BE_TAG:-develop}
 
   volumes:
     - photos:/openimis-be/openIMIS/images/insurees
+    # Uploaded files (MEDIA_ROOT): training, communications, exports. Shared by backend and workers.
+    - file_storage:/openimis-be/openIMIS/file_storage
     - ./secrets/esb:/run/esb:ro
   depends_on:
     db:
@@ -145,3 +147,4 @@ networks:
 volumes:
   database:
   photos:
+  file_storage:
